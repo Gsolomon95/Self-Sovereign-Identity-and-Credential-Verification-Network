@@ -3,6 +3,7 @@
 (define-constant err-not-found (err u101))
 (define-constant err-already-exists (err u102))
 (define-constant err-unauthorized (err u103))
+(define-constant err-already-revoked (err u104))
 
 (define-non-fungible-token credential-nft uint)
 
@@ -36,6 +37,15 @@
 )
 
 (define-data-var credential-counter uint u0)
+
+(define-map revoked-credentials
+    uint
+    {
+        revoked-by: principal,
+        revocation-date: uint,
+        reason: (string-ascii 128)
+    }
+)
 
 (define-public (register-issuer (name (string-ascii 64)))
     (let
@@ -122,6 +132,25 @@
     )
 )
 
+(define-public (revoke-credential (credential-id uint) (reason (string-ascii 128)))
+    (let
+        ((credential (unwrap! (map-get? credentials credential-id) err-not-found))
+         (issuer tx-sender))
+        
+        (asserts! (is-eq issuer (get issuer credential)) err-unauthorized)
+        (asserts! (is-none (map-get? revoked-credentials credential-id)) err-already-revoked)
+        
+        (ok (map-set revoked-credentials
+            credential-id
+            {
+                revoked-by: issuer,
+                revocation-date: burn-block-height,
+                reason: reason
+            }
+        ))
+    )
+)
+
 (define-read-only (get-credential (credential-id uint))
     (ok (unwrap! (map-get? credentials credential-id) err-not-found))
 )
@@ -142,9 +171,14 @@
                 (is-some (map-get? credentials credential-id))
                 (<= burn-block-height (get expiry-date credential))
                 (get verified (unwrap! (map-get? issuers (get issuer credential)) err-not-found))
+                (is-none (map-get? revoked-credentials credential-id))
             ),
             issuer: (get issuer credential),
             holder: (get holder credential)
         })
     )
+)
+
+(define-read-only (get-revocation-info (credential-id uint))
+    (ok (map-get? revoked-credentials credential-id))
 )
