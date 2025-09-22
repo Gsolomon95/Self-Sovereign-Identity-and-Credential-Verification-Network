@@ -136,10 +136,10 @@
     (let
         ((credential (unwrap! (map-get? credentials credential-id) err-not-found))
          (issuer tx-sender))
-        
+
         (asserts! (is-eq issuer (get issuer credential)) err-unauthorized)
         (asserts! (is-none (map-get? revoked-credentials credential-id)) err-already-revoked)
-        
+
         (ok (map-set revoked-credentials
             credential-id
             {
@@ -148,6 +148,32 @@
                 reason: reason
             }
         ))
+    )
+)
+
+(define-public (transfer-credential (credential-id uint) (new-holder principal))
+    (let
+        ((credential (unwrap! (map-get? credentials credential-id) err-not-found))
+         (current-holder tx-sender)
+         (old-holder-data (unwrap! (map-get? identity-holders current-holder) err-not-found))
+         (new-holder-data (unwrap! (map-get? identity-holders new-holder) err-not-found)))
+        (asserts! (is-eq current-holder (get holder credential)) err-unauthorized)
+        (asserts! (is-some (map-get? identity-holders new-holder)) err-not-found)
+        (asserts! (is-none (map-get? revoked-credentials credential-id)) err-already-revoked)
+        (try! (nft-transfer? credential-nft credential-id current-holder new-holder))
+        (map-set credentials
+            credential-id
+            (merge credential { holder: new-holder })
+        )
+        (map-set identity-holders
+            current-holder
+            (merge old-holder-data { credentials-owned: (- (get credentials-owned old-holder-data) u1) })
+        )
+        (map-set identity-holders
+            new-holder
+            (merge new-holder-data { credentials-owned: (+ (get credentials-owned new-holder-data) u1) })
+        )
+        (ok true)
     )
 )
 
