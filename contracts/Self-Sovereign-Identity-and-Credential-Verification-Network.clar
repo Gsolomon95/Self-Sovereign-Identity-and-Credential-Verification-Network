@@ -177,6 +177,20 @@
     )
 )
 
+(define-public (extend-credential-expiry (credential-id uint) (new-expiry-date uint))
+    (let
+        ((credential (unwrap! (map-get? credentials credential-id) err-not-found))
+         (issuer tx-sender))
+        (asserts! (is-eq issuer (get issuer credential)) err-unauthorized)
+        (asserts! (is-none (map-get? revoked-credentials credential-id)) err-already-revoked)
+        (asserts! (> new-expiry-date (get expiry-date credential)) err-unauthorized)
+        (ok (map-set credentials
+            credential-id
+            (merge credential { expiry-date: new-expiry-date })
+        ))
+    )
+)
+
 (define-read-only (get-credential (credential-id uint))
     (ok (unwrap! (map-get? credentials credential-id) err-not-found))
 )
